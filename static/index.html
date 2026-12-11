@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QR Studio — Homelab QR &amp; Lost-Tag Hub</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">🏷️</div>
+      <div>
+        <h1>QR Studio</h1>
+        <p class="subtitle">Local QR Studio · Public Edge on <code id="edge-host">tag.example.com</code></p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="cf-badge" class="pill pill-muted">Checking Cloudflare KV...</span>
+      <button id="btn-sync-all" class="btn btn-secondary" title="Pull latest scan logs &amp; finder messages from Cloudflare KV">↻ Sync Scans</button>
+      <button id="btn-publish-all" class="btn btn-primary" title="Publish all tags to Cloudflare Workers KV">☁️ Publish All</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="tags">🎒 Lost-Item Tags <span id="tab-tags-count" class="count-badge">0</span></button>
+    <button class="tab" data-tab="static">📶 Static QR Studio <span id="tab-static-count" class="count-badge">0</span></button>
+    <button class="tab" data-tab="edge">☁️ Cloudflare &amp; Import</button>
+  </nav>
+
+  <div id="toast" class="toast"></div>
+
+  <main class="container">
+    <!-- TAB 1: DYNAMIC LOST-ITEM TAGS -->
+    <section id="panel-tags" class="panel active">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <button id="btn-new-tag" class="btn btn-primary">+ New Lost-Item Tag</button>
+          <input id="tag-search" type="search" class="search-input" placeholder="Search tags, owners, slugs..." />
+        </div>
+        <div class="toolbar-right">
+          <select id="batch-layout" class="select-sm">
+            <option value="luggage">Luggage Tags (3.5&quot;×2&quot; · 8/pg)</option>
+            <option value="keyfob">Key Fob Mini (1.5&quot;×1.5&quot; · 15/pg)</option>
+          </select>
+          <button id="btn-batch-pdf" class="btn btn-secondary" disabled>🖨️ Print Selected (<span id="selected-count">0</span>)</button>
+        </div>
+      </div>
+
+      <div id="tags-grid" class="card-grid"></div>
+    </section>
+
+    <!-- TAB 2: STATIC QR CODES -->
+    <section id="panel-static" class="panel">
+      <div class="split-layout">
+        <div class="card form-card">
+          <h2>Create Static QR Code</h2>
+          <div class="kind-switcher">
+            <button type="button" class="kind-btn active" data-kind="wifi">📶 Wi-Fi</button>
+            <button type="button" class="kind-btn" data-kind="url">🔗 URL</button>
+            <button type="button" class="kind-btn" data-kind="vcard">👤 vCard</button>
+            <button type="button" class="kind-btn" data-kind="text">📝 Text</button>
+          </div>
+
+          <form id="static-form">
+            <input type="hidden" id="sq-kind" value="wifi" />
+            <div class="form-group">
+              <label>Title / Label</label>
+              <input id="sq-title" required placeholder="e.g. Guest Wi-Fi" />
+            </div>
+
+            <div id="fields-wifi" class="kind-fields">
+              <div class="form-row">
+                <div class="form-group">
+                  <label>Network Name (SSID)</label>
+                  <input id="sq-ssid" placeholder="GuestWiFi" />
+                </div>
+                <div class="form-group">
+                  <label>Security</label>
+                  <select id="sq-security">
+                    <option value="WPA">WPA2 / WPA3 Personal</option>
+                    <option value="enterprise">WPA Enterprise (EAP)</option>
+                    <option value="nopass">Open (No Password)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group" id="wifi-user-wrap" style="display:none;">
+                  <label>Enterprise Username</label>
+                  <input id="sq-username" placeholder="username" />
+                </div>
+                <div class="form-group" id="wifi-pass-wrap">
+                  <label>Password</label>
+                  <input id="sq-password" type="text" placeholder="Wi-Fi password" />
+                </div>
+              </div>
+              <label class="checkbox-inline"><input id="sq-hidden" type="checkbox" /> Hidden network</label>
+            </div>
+
+            <div id="fields-url" class="kind-fields" style="display:none;">
+              <div class="form-group">
+                <label>Target URL</label>
+                <input id="sq-url" type="url" placeholder="https://example.com" />
+              </div>
+            </div>
+
+            <div id="fields-vcard" class="kind-fields" style="display:none;">
+              <div class="form-row">
+                <div class="form-group"><label>First Name</label><input id="sq-fname" /></div>
+                <div class="form-group"><label>Last Name</label><input id="sq-lname" /></div>
+              </div>
+              <div class="form-row">
+                <div class="form-group"><label>Phone</label><input id="sq-vphone" /></div>
+                <div class="form-group"><label>Email</label><input id="sq-vemail" type="email" /></div>
+              </div>
+              <div class="form-group"><label>Organization (optional)</label><input id="sq-org" /></div>
+            </div>
+
+            <div id="fields-text" class="kind-fields" style="display:none;">
+              <div class="form-group">
+                <label>Plain Text</label>
+                <textarea id="sq-text" rows="3" placeholder="Any text to encode..."></textarea>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label>Error Correction</label>
+                <select id="sq-ec">
+                  <option value="H" selected>H (30% — Best for print)</option>
+                  <option value="Q">Q (25%)</option>
+                  <option value="M">M (15%)</option>
+                  <option value="L">L (7%)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Card Subtitle / Notes</label>
+                <input id="sq-notes" placeholder="Optional caption for printed card" />
+              </div>
+            </div>
+
+            <div class="preview-row">
+              <div class="qr-preview-box">
+                <img id="sq-preview-img" alt="Live QR Preview" style="display:none;" />
+                <span id="sq-preview-placeholder">Click Preview or Save</span>
+              </div>
+              <div class="preview-actions">
+                <button type="button" id="btn-sq-preview" class="btn btn-secondary">👁️ Live Preview</button>
+                <button type="submit" class="btn btn-primary">💾 Save to Library</button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <div>
+          <h2 class="section-heading">Saved Static QR Library</h2>
+          <div id="static-grid" class="static-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: CLOUDFLARE EDGE & IMPORT -->
+    <section id="panel-edge" class="panel">
+      <div class="split-layout">
+        <div class="card">
+          <h2>☁️ Cloudflare Edge Sync</h2>
+          <p class="muted">
+            Public lost-item tag pages run on <strong>Cloudflare Workers + KV</strong> at <code id="edge-url-display">https://tag.example.com</code> for 99.99% global uptime even when your home server or internet is offline.
+          </p>
+          <div id="cf-detail-box" class="info-banner">Checking Cloudflare status...</div>
+          <div class="btn-row">
+            <button id="btn-cf-recheck" class="btn btn-secondary">Test KV Connection</button>
+            <button id="btn-edge-publish-all" class="btn btn-primary">☁️ Publish All Tags to KV</button>
+            <button id="btn-edge-sync-all" class="btn btn-secondary">↻ Pull All Scan Logs</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>📥 Import Legacy Static HTML Tags</h2>
+          <p class="muted">
+            Optional migration tool: import existing static bag-tag HTML files from <code id="gg-dir-display">./legacy-html</code>. Each tag gets a fresh random 8-character slug while remembering its <code>legacy_filename</code> for optional <code>/legacy/&lt;name&gt;.html</code> redirects. Safe to re-run (duplicates are skipped).
+          </p>
+          <button id="btn-import-gg" class="btn btn-primary">Import Legacy HTML Tags</button>
+          <pre id="import-result" class="code-box" style="display:none;"></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- CREATE / EDIT TAG MODAL -->
+  <div id="tag-modal" class="modal" style="display:none;">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="tag-modal-title">New Lost-Item Tag</h2>
+        <button class="icon-btn" id="close-tag-modal">✕</button>
+      </div>
+      <form id="tag-form">
+        <input type="hidden" id="tf-id" />
+        <div class="form-row">
+          <div class="form-group">
+            <label>Item Label</label>
+            <input id="tf-label" required placeholder="e.g. Travel Backpack" />
+          </div>
+          <div class="form-group">
+            <label>Tag Type</label>
+            <select id="tf-type">
+              <option value="bag">🎒 Bag Tag</option>
+              <option value="luggage">🧳 Luggage Tag</option>
+              <option value="keyfob">🔑 Key Fob</option>
+              <option value="pet">🐾 Pet Tag</option>
+              <option value="device">💻 Device</option>
+              <option value="other">🏷️ Other</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Status</label>
+            <select id="tf-status">
+              <option value="active">🟢 Active (Normal)</option>
+              <option value="lost">🚨 LOST MODE (Urgent red banner)</option>
+              <option value="paused">⏸️ Paused (Hides contact info)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Privacy Mode</label>
+            <select id="tf-privacy">
+              <option value="direct">📞 Direct (Show Call / SMS / Email + Form)</option>
+              <option value="relay_only">🔒 Relay Only (Hide Phone/Email — Form Only)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Owner Full Name</label>
+            <input id="tf-owner" required placeholder="Alex Taylor" />
+          </div>
+          <div class="form-group">
+            <label>Short Display Name (for Relay Mode)</label>
+            <input id="tf-display" placeholder="Auto: Alex T." />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Phone</label>
+            <input id="tf-phone" placeholder="+1-555-123-4567" />
+          </div>
+          <div class="form-group">
+            <label>Email (also receives Resend alerts)</label>
+            <input id="tf-email" type="email" placeholder="owner@example.com" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Message / Instructions for Finder</label>
+          <textarea id="tf-note" rows="2" placeholder="Thank you for your honesty and kindness!"></textarea>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Reward Badge (optional)</label>
+            <input id="tf-reward" placeholder="e.g. Reward offered" />
+          </div>
+          <div class="form-group">
+            <label>Legacy HTML Filename (optional)</label>
+            <input id="tf-legacy" placeholder="e.g. alex.html" />
+          </div>
+        </div>
+
+        <label class="checkbox-inline">
+          <input id="tf-notify" type="checkbox" checked />
+          Send instant email/push alert when this tag is scanned
+        </label>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="cancel-tag-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Tag</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- SCANS & MESSAGES MODAL -->
+  <div id="scans-modal" class="modal" style="display:none;">
+    <div class="modal-content modal-wide">
+      <div class="modal-header">
+        <h2 id="scans-modal-title">Scan History &amp; Finder Messages</h2>
+        <button class="icon-btn" id="close-scans-modal">✕</button>
+      </div>
+      <div class="btn-row" style="margin-bottom:12px;">
+        <button id="btn-modal-sync-scans" class="btn btn-primary">↻ Pull Latest from Cloudflare KV</button>
+      </div>
+      <div id="scans-list" class="scans-list"></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

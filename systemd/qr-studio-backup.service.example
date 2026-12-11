@@ -1,0 +1,6 @@
+[Unit]
+Description=QR Studio WAL-safe SQLite backup
+
+[Service]
+Type=oneshot
+ExecStart=/path/to/qr-studio/backup.sh

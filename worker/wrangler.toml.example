@@ -1,0 +1,28 @@
+name = "qr-tag-edge"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Copy to worker/wrangler.toml (gitignored) and replace with your domain & KV ID.
+# Custom domain routing on Cloudflare (creates DNS & SSL automatically on deploy)
+routes = [
+  { pattern = "tag.example.com", custom_domain = true }
+]
+
+# Workers KV namespace binding — replace id after running:
+#   npx wrangler kv namespace create TAGS_KV
+[[kv_namespaces]]
+binding = "TAGS_KV"
+id = "REPLACE_WITH_TAGS_KV_NAMESPACE_ID"
+
+[vars]
+SITE_NAME = "Lost & Found Tags"
+ALERT_FROM_EMAIL = "Lost & Found Tags <tags@example.com>"
+SCAN_ALERT_COOLDOWN_SEC = "900"
+MSG_RATE_LIMIT_PER_HOUR = "5"
+MAX_SCAN_LOG_ENTRIES = "25"
+
+# Secrets (set via `npx wrangler secret put <NAME>`, NEVER commit here):
+#   RESEND_API_KEY       - Resend API key for cloud-resilient owner email alerts
+#   ADMIN_BCC_EMAIL      - Optional BCC email for all alerts
+#   HA_WEBHOOK_URL       - Optional Home Assistant webhook URL (e.g. https://ha.example.com/api/webhook/...)
+#   HA_WEBHOOK_SECRET    - Optional shared secret sent in X-Tag-Webhook-Secret header
